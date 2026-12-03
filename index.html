@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hill Climb Adventure</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    overflow: hidden;
+    background: #8bd7f5;
+    font-family: Arial, sans-serif;
+    user-select: none;
+}
+
+#game {
+    width: 100%;
+    height: 100vh;
+    display: block;
+}
+
+.hud {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    right: 15px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.hud-item {
+    background: #263238dd;
+    color: white;
+    padding: 10px 17px;
+    border: 2px solid #ffffff88;
+    border-radius: 12px;
+    font-weight: bold;
+    font-size: 17px;
+}
+
+.fuel-box {
+    position: absolute;
+    top: 80px;
+    left: 15px;
+    width: 150px;
+    background: #263238dd;
+    padding: 8px;
+    border-radius: 10px;
+    color: white;
+}
+
+.fuel-bar {
+    height: 12px;
+    background: #444;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+#fuelFill {
+    width: 100%;
+    height: 100%;
+    background: #49dc55;
+    transition: width .2s;
+}
+
+.controls {
+    position: absolute;
+    bottom: 25px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 25px;
+}
+
+.control-btn {
+    width: 90px;
+    height: 75px;
+    border-radius: 18px;
+    border: 3px solid #fff;
+    background: #ffb52e;
+    color: #392500;
+    font-size: 30px;
+    font-weight: bold;
+    box-shadow: 0 5px 0 #bd7410;
+    touch-action: none;
+}
+
+.control-btn:active {
+    transform: translateY(4px);
+    box-shadow: none;
+}
+
+.center-screen {
+    position: absolute;
+    inset: 0;
+    background: #0009;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+}
+
+.panel {
+    background: #fff5d9;
+    border: 5px solid #a96a24;
+    border-radius: 22px;
+    padding: 30px;
+    width: min(90%, 400px);
+    text-align: center;
+    box-shadow: 0 10px 0 #74451d;
+}
+
+.panel h1 {
+    color: #e47d16;
+    font-weight: 900;
+}
+
+.start-btn {
+    background: #62c84b;
+    border: none;
+    color: white;
+    padding: 13px 35px;
+    font-size: 21px;
+    font-weight: bold;
+    border-radius: 12px;
+    box-shadow: 0 5px 0 #35872a;
+}
+
+@media(max-width:600px) {
+    .control-btn {
+        width: 75px;
+        height: 65px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div class="hud">
+    <div class="hud-item">🪙 <span id="coins">0</span></div>
+    <div class="hud-item">🏁 <span id="distance">0</span> m</div>
+    <div class="hud-item">🏆 <span id="best">0</span> m</div>
+</div>
+
+<div class="fuel-box">
+    ⛽ BENZIN
+    <div class="fuel-bar">
+        <div id="fuelFill"></div>
+    </div>
+</div>
+
+<div class="controls">
+    <button class="control-btn" id="brake">◀</button>
+    <button class="control-btn" id="gas">▶</button>
+</div>
+
+<div class="center-screen" id="menu">
+    <div class="panel">
+        <h1>🚙 HILL CLIMB</h1>
+        <p>Qiyaliklardan o'ting, tangalar yig'ing va rekord o'rnating!</p>
+        <p>◀ Tormoz / orqaga</p>
+        <p>▶ Gaz / oldinga</p>
+        <button class="start-btn" onclick="startGame()">PLAY</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let W, H;
+
+function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+let running = false;
+let camera = 0;
+let coins = 0;
+let distance = 0;
+let best = Number(localStorage.getItem("hillBest") || 0);
+let fuel = 100;
+
+let keys = {gas:false, brake:false};
+
+document.getElementById("best").textContent = best;
+
+// Mashina fizikasi
+let car = {
+    x: 100,
+    y: 300,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+    angularVelocity: 0,
+    wheel: 0
+};
+
+// Yo'l balandligi
+function terrain(x) {
+    return H * 0.73
+        + Math.sin(x * 0.003) * 65
+        + Math.sin(x * 0.008) * 23
+        + Math.sin(x * 0.0012) * 55;
+}
+
+function slope(x) {
+    return (terrain(x + 2) - terrain(x - 2)) / 4;
+}
+
+// Elementlar
+let items = [];
+
+for(let i = 0; i < 300; i++) {
+    let x = 450 + i * 180 + Math.random() * 100;
+    items.push({
+        x,
+        type: i % 9 === 0 ? "fuel" : "coin",
+        taken: false,
+        y: terrain(x) - (i % 9 === 0 ? 85 : 65)
+    });
+}
+
+// Tugmalar
+function bindButton(id, key) {
+    const el = document.getElementById(id);
+
+    el.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        keys[key] = true;
+        el.setPointerCapture(e.pointerId);
+    });
+
+    const release = () => keys[key] = false;
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+    el.addEventListener("lostpointercapture", release);
+}
+
+bindButton("gas", "gas");
+bindButton("brake", "brake");
+
+window.addEventListener("keydown", e => {
+    if(e.key === "ArrowRight" || e.key === "d") keys.gas = true;
+    if(e.key === "ArrowLeft" || e.key === "a") keys.brake = true;
+});
+
+window.addEventListener("keyup", e => {
+    if(e.key === "ArrowRight" || e.key === "d") keys.gas = false;
+    if(e.key === "ArrowLeft" || e.key === "a") keys.brake = false;
+});
+
+function startGame() {
+    document.getElementById("menu").style.display = "none";
+
+    car = {
+        x: 100,
+        y: terrain(100) - 50,
+        vx: 0,
+        vy: 0,
+        angle: 0,
+        angularVelocity: 0,
+        wheel: 0
+    };
+
+    camera = 0;
+    coins = 0;
+    distance = 0;
+    fuel = 100;
+    items.forEach(item => item.taken = false);
+
+    keys.gas = false;
+    keys.brake = false;
+    running = true;
+}
+
+function drawBackground() {
+    // Osmon
+    let sky = ctx.createLinearGradient(0,0,0,H);
+    sky.addColorStop(0,"#54c6f5");
+    sky.addColorStop(1,"#c4f1ff");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0,0,W,H);
+
+    // Quyosh
+    ctx.fillStyle = "#ffe77a";
+    ctx.beginPath();
+    ctx.arc(W * 0.8, H * 0.2, 45, 0, Math.PI*2);
+    ctx.fill();
+
+    // Uzoq tog'lar
+    for(let i=0; i<8; i++) {
+        let x = ((i*260 - camera*0.2) % (W+400));
+        if(x < -300) x += W+400;
+
+        ctx.fillStyle = "#9bc9d0";
+        ctx.beginPath();
+        ctx.moveTo(x-150,H*0.62);
+        ctx.lineTo(x,H*0.28);
+        ctx.lineTo(x+160,H*0.62);
+        ctx.fill();
+    }
+
+    // Bulutlar
+    for(let i=0; i<6; i++) {
+        let x = ((i*300-camera*0.1)%(W+200));
+        if(x < -100) x += W+200;
+
+        ctx.fillStyle = "#ffffffcc";
+        ctx.beginPath();
+        ctx.arc(x, H*.17+i%2*45, 22,0,Math.PI*2);
+        ctx.arc(x+25,H*.17+i%2*45-12,27,0,Math.PI*2);
+        ctx.arc(x+55,H*.17+i%2*45,22,0,Math.PI*2);
+        ctx.fill();
+    }
+}
+
+function drawTerrain() {
+    ctx.beginPath();
+    ctx.moveTo(0,H);
+
+    for(let sx=0; sx<=W+10; sx+=5) {
+        let worldX = camera+sx;
+        ctx.lineTo(sx,terrain(worldX));
+    }
+
+    ctx.lineTo(W,H);
+    ctx.closePath();
+
+    let ground = ctx.createLinearGradient(0,H*.6,0,H);
+    ground.addColorStop(0,"#8acb43");
+    ground.addColorStop(1,"#548b2d");
+
+    ctx.fillStyle = ground;
+    ctx.fill();
+
+    // Yo'l yuzasi
+    ctx.beginPath();
+    for(let sx=0; sx<=W+10; sx+=5) {
+        let sy = terrain(camera+sx);
+        if(sx===0) ctx.moveTo(sx,sy);
+        else ctx.lineTo(sx,sy);
+    }
+
+    ctx.strokeStyle = "#477d26";
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    ctx.strokeStyle = "#b2dd61";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+}
+
+function drawItems() {
+    items.forEach(item => {
+        if(item.taken) return;
+
+        let x = item.x-camera;
+        if(x < -50 || x > W+50) return;
+
+        let y = terrain(item.x) - (item.type==="fuel"?85:65);
+
+        if(item.type==="coin") {
+            ctx.fillStyle="#ffcf24";
+            ctx.beginPath();
+            ctx.arc(x,y,12,0,Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle="#e68b00";
+            ctx.lineWidth=3;
+            ctx.stroke();
+
+            ctx.fillStyle="#fff4a2";
+            ctx.font="bold 14px Arial";
+            ctx.fillText("$",x-4,y+5);
+        } else {
+            ctx.fillStyle="#e83b30";
+            ctx.fillRect(x-12,y-15,24,30);
+            ctx.fillStyle="white";
+            ctx.fillRect(x-5,y-10,10,7);
+            ctx.fillStyle="#fff";
+            ctx.font="bold 9px Arial";
+            ctx.fillText("F",x-3,y+8);
+        }
+    });
+}
+
+function drawCar() {
+    let x = car.x-camera;
+    let y = car.y;
+
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(car.angle);
+
+    // Kuzov
+    ctx.fillStyle="#e84632";
+    ctx.beginPath();
+    ctx.roundRect(-40,-22,80,28,8);
+    ctx.fill();
+
+    // Oyna
+    ctx.fillStyle="#a9e9f7";
+    ctx.beginPath();
+    ctx.moveTo(-20,-23);
+    ctx.lineTo(-9,-43);
+    ctx.lineTo(18,-43);
+    ctx.lineTo(32,-22);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle="#9e241b";
+    ctx.lineWidth=3;
+    ctx.stroke();
+
+    // Kapot
+    ctx.fillStyle="#ff7051";
+    ctx.fillRect(23,-17,19,8);
+
+    // Chiroq
+    ctx.fillStyle="#fff2a0";
+    ctx.fillRect(37,-12,7,7);
+
+    // G'ildiraklar
+    for(let wx of [-25,25]) {
+        ctx.save();
+        ctx.translate(wx,5);
+        ctx.rotate(car.wheel);
+
+        ctx.fillStyle="#252525";
+        ctx.beginPath();
+        ctx.arc(0,0,15,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle="#999";
+        ctx.beginPath();
+        ctx.arc(0,0,7,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.strokeStyle="#ddd";
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        ctx.moveTo(-6,0);
+        ctx.lineTo(6,0);
+        ctx.moveTo(0,-6);
+        ctx.lineTo(0,6);
+        ctx.stroke();
+
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+function update() {
+    if(!running) return;
+
+    // Gaz va tormoz
+    if(keys.gas && fuel>0) {
+        car.vx += 0.16;
+        fuel -= 0.025;
+    }
+
+    if(keys.brake) {
+        car.vx -= 0.13;
+    }
+
+    car.vx *= 0.992;
+    car.vx = Math.max(-5,Math.min(car.vx,9));
+
+    // Gravitatsiya
+    car.vy += 0.38;
+    car.x += car.vx;
+    car.y += car.vy;
+
+    let groundY = terrain(car.x);
+    let carGround = groundY-30;
+
+    if(car.y > carGround) {
+        car.y = carGround;
+        car.vy = 0;
+
+        let targetAngle = Math.atan(slope(car.x));
+        car.angularVelocity += (targetAngle-car.angle)*0.12;
+        car.angularVelocity *= 0.7;
+        car.angle += car.angularVelocity;
+
+    } else {
+        // Havoda boshqarish
+        if(keys.gas) car.angularVelocity += 0.006;
+        if(keys.brake) car.angularVelocity -= 0.006;
+
+        car.angularVelocity *= 0.99;
+        car.angle += car.angularVelocity;
+    }
+
+    car.wheel += car.vx*0.07;
+
+    camera += (car.x-camera-W*0.3)*0.08;
+
+    distance = Math.max(0,Math.floor(car.x/10));
+
+    // Tangalar va benzin
+    items.forEach(item => {
+        if(item.taken) return;
+
+        let dx = car.x-item.x;
+        let dy = car.y-item.y;
+
+        if(Math.abs(dx)<35 && Math.abs(dy)<75) {
+            item.taken = true;
+
+            if(item.type==="coin") coins++;
+            else fuel = Math.min(100,fuel+35);
+        }
+    });
+
+    document.getElementById("coins").textContent = coins;
+    document.getElementById("distance").textContent = distance;
+    document.getElementById("fuelFill").style.width = fuel+"%";
+
+    // Ag'darilish yoki benzin tugashi
+    if(Math.abs(car.angle)>1.8 || fuel<=0 || car.y>H+150) {
+        endGame();
+    }
+}
+
+function endGame() {
+    running = false;
+
+    if(distance>best) {
+        best=distance;
+        localStorage.setItem("hillBest",best);
+    }
+
+    document.getElementById("best").textContent=best;
+
+    document.querySelector(".panel").innerHTML = `
+        <h1>🏁 GAME OVER</h1>
+        <h3>Masofa: ${distance} m</h3>
+        <h3>🪙 Tangalar: ${coins}</h3>
+        <h3>🏆 Rekord: ${best} m</h3>
+        <button class="start-btn" onclick="startGame()">QAYTA O'YNASH</button>
+    `;
+
+    document.getElementById("menu").style.display="flex";
+}
+
+function loop() {
+    update();
+
+    drawBackground();
+    drawTerrain();
+    drawItems();
+    drawCar();
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
+
+</body>
+</html>
